@@ -1,0 +1,7 @@
+name: praktikum_dart
+description: Kumpulan program Dart murni Praktikum 1-3 PPB 4703 (console).
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.5.0
