@@ -1,5 +1,5 @@
 // Dashboard (Praktikum 7 Tugas 2, dimodifikasi Praktikum 9 & 11):
-// - Daftar produk dibaca dari database SQLite (dinamis, bukan array statis)
+// - Daftar produk dibaca dari database SQLite atau REST API MySQL
 // - Ketuk nama produk -> deskripsi produk
 // - Ketuk gambar produk -> produk masuk keranjang, Total Jual bertambah
 // - Ketuk Total Penjualan -> form pembayaran (checkout)
@@ -54,6 +54,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _sourceLabel = 'SQLite';
       }
     } catch (e) {
+      debugPrint('Error load REST API: $e');
       _products = await _repository.getAll();
       _sourceLabel = 'SQLite';
     }
@@ -64,23 +65,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
       .where((p) => p.nama.toLowerCase().contains(_keyword.toLowerCase()))
       .toList();
 
-  Future<void> _launch(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+  Future<void> _launch(Uri uri) async {
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Tidak dapat membuka: $uri')),
+        );
+      }
+    } catch (e) {
+      debugPrint('Gagal membuka $uri: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Aplikasi pendukung tidak ditemukan untuk $uri')),
+        );
+      }
     }
   }
 
   void _onMenuSelected(String value) async {
     switch (value) {
       case 'call':
-        _launch('tel:+6281234567890');
+        _launch(Uri(scheme: 'tel', path: '+6281234567890'));
         break;
       case 'sms':
-        _launch('sms:+6281234567890');
+        _launch(Uri(scheme: 'sms', path: '+6281234567890'));
         break;
       case 'maps':
-        _launch('https://maps.google.com/?q=UDINUS+Semarang');
+        _launch(Uri.parse(
+            'https://www.google.com/maps/search/?api=1&query=UDINUS+Semarang'));
         break;
       case 'update_user':
         await Navigator.push(
@@ -124,34 +141,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ).then((_) => setState(() {}));
   }
 
-  Widget _productImage(Product p, {double size = 56}) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: Image.asset(
-        p.gambar,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stack) => Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF0F766E), Color(0xFF5EEAD4)],
-            ),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Center(
-            child: Text(
-              p.nama.isNotEmpty ? p.nama[0] : 'V',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: size / 2,
-                  fontWeight: FontWeight.bold),
-            ),
-          ),
+  Widget _fallbackBox(Product p, double size) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0F766E), Color(0xFF5EEAD4)],
+        ),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Center(
+        child: Text(
+          p.nama.isNotEmpty ? p.nama[0] : 'V',
+          style: TextStyle(
+              color: Colors.white,
+              fontSize: size / 2,
+              fontWeight: FontWeight.bold),
         ),
       ),
+    );
+  }
+
+  Widget _productImage(Product p, {double size = 56}) {
+    final path = p.gambar.trim();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: path.startsWith('http')
+          ? Image.network(
+              path,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _fallbackBox(p, size),
+            )
+          : Image.asset(
+              path,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _fallbackBox(p, size),
+            ),
     );
   }
 
@@ -162,10 +192,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         title: const Text('Velora Skin'),
         actions: [
           Center(
-            child: Chip(
-              label: Text(_sourceLabel,
-                  style: const TextStyle(fontSize: 11)),
+            child: ActionChip(
+              label: Text(_sourceLabel, style: const TextStyle(fontSize: 11)),
               visualDensity: VisualDensity.compact,
+              onPressed: _loadProducts,
             ),
           ),
           PopupMenuButton<String>(
@@ -176,8 +206,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               PopupMenuItem(value: 'sms', child: Text('SMS Center')),
               PopupMenuItem(value: 'maps', child: Text('Lokasi / Maps')),
               PopupMenuItem(
-                  value: 'update_user',
-                  child: Text('Update User & Password')),
+                  value: 'update_user', child: Text('Update User & Password')),
               PopupMenuItem(value: 'kelola', child: Text('Kelola Produk')),
               PopupMenuItem(value: 'logout', child: Text('Logout')),
             ],
@@ -199,48 +228,56 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : _filtered.isEmpty
-                    ? const Center(child: Text('Tidak ada produk'))
-                    : ListView.builder(
-                        itemCount: _filtered.length,
-                        itemBuilder: (context, index) {
-                          final p = _filtered[index];
-                          return Card(
-                            margin: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            child: ListTile(
-                              // Ketuk gambar -> tambah ke penjualan
-                              leading: GestureDetector(
-                                onTap: () => _addToCart(p),
-                                child: _productImage(p),
-                              ),
-                              // Ketuk nama -> deskripsi produk
-                              title: GestureDetector(
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          ProductDetailScreen(product: p),
+                : RefreshIndicator(
+                    onRefresh: _loadProducts,
+                    child: _filtered.isEmpty
+                        ? ListView(
+                            children: const [
+                              SizedBox(height: 120),
+                              Center(child: Text('Tidak ada produk')),
+                            ],
+                          )
+                        : ListView.builder(
+                            itemCount: _filtered.length,
+                            itemBuilder: (context, index) {
+                              final p = _filtered[index];
+                              return Card(
+                                margin: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 6),
+                                child: ListTile(
+                                  // Ketuk gambar -> tambah ke penjualan
+                                  leading: GestureDetector(
+                                    onTap: () => _addToCart(p),
+                                    child: _productImage(p),
+                                  ),
+                                  // Ketuk nama -> deskripsi produk
+                                  title: GestureDetector(
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              ProductDetailScreen(product: p),
+                                        ),
+                                      ).then((_) => setState(() {}));
+                                    },
+                                    child: Text(
+                                      p.nama,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold),
                                     ),
-                                  ).then((_) => setState(() {}));
-                                },
-                                child: Text(
-                                  p.nama,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold),
+                                  ),
+                                  subtitle: Text(formatRupiah(p.harga)),
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.add_shopping_cart,
+                                        color: Color(0xFF0F766E)),
+                                    onPressed: () => _addToCart(p),
+                                  ),
                                 ),
-                              ),
-                              subtitle: Text(formatRupiah(p.harga)),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.add_shopping_cart,
-                                    color: Color(0xFF0F766E)),
-                                onPressed: () => _addToCart(p),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                              );
+                            },
+                          ),
+                  ),
           ),
           // Bar Total Penjualan (ketuk -> checkout/pembayaran)
           InkWell(

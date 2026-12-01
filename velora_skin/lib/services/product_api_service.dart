@@ -7,16 +7,26 @@ import 'package:http/http.dart' as http;
 import '../models/product.dart';
 
 class ProductApiService {
-  // Alamat server API, diisi lewat --dart-define=VELORA_API=http://localhost:8078
+  // Alamat server API, diisi lewat --dart-define=VELORA_API=http://10.0.2.2/PPB-4703/velora_api
   static const String baseUrl =
       String.fromEnvironment('VELORA_API', defaultValue: '');
 
-  bool get isConfigured => baseUrl.isNotEmpty;
+  bool get isConfigured => baseUrl.trim().isNotEmpty;
+
+  Uri _buildEndpointUri() {
+    final trimmed = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final endpoint = trimmed.endsWith('/api_produk.php')
+        ? trimmed
+        : '$trimmed/api_produk.php';
+    return Uri.parse(endpoint);
+  }
 
   Future<List<Product>> fetchProducts() async {
-    final response = await http.get(Uri.parse('$baseUrl/api_produk.php'));
+    final uri = _buildEndpointUri();
+    final response = await http.get(uri).timeout(const Duration(seconds: 10));
     if (response.statusCode != 200) {
-      throw Exception('Gagal memuat produk dari API: ${response.statusCode}');
+      throw Exception(
+          'Gagal memuat produk dari API (${response.statusCode}): $uri');
     }
     final List data = jsonDecode(response.body);
     return data
