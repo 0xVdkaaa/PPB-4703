@@ -1,4 +1,4 @@
-// Kelola Produk: CRUD produk ke SQLite (Praktikum 9 - produk dinamis)
+// Kelola Produk: CRUD produk ke SQLite / REST API (Praktikum 9 & 11)
 // Tambah, ubah, dan hapus produk; dashboard langsung membaca ulang data.
 import 'package:flutter/material.dart';
 import '../data/product_repository.dart';
@@ -61,6 +61,34 @@ class _ManageProductsScreenState extends State<ManageProductsScreen> {
     }
   }
 
+  Widget _buildProductImage(String path) {
+    final cleanPath = path.trim();
+    if (cleanPath.isEmpty) {
+      return const CircleAvatar(child: Icon(Icons.spa));
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: cleanPath.startsWith('http')
+          ? Image.network(
+              cleanPath,
+              width: 48,
+              height: 48,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) =>
+                  const CircleAvatar(child: Icon(Icons.spa)),
+            )
+          : Image.asset(
+              cleanPath,
+              width: 48,
+              height: 48,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) =>
+                  const CircleAvatar(child: Icon(Icons.spa)),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -70,7 +98,7 @@ class _ManageProductsScreenState extends State<ManageProductsScreen> {
         itemBuilder: (context, index) {
           final p = _products[index];
           return ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.spa)),
+            leading: _buildProductImage(p.gambar),
             title: Text(p.nama),
             subtitle: Text(formatRupiah(p.harga)),
             trailing: Row(
@@ -124,6 +152,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         text: widget.product?.gambar ?? 'assets/Skincare1.jpg');
   }
 
+  @override
+  void dispose() {
+    _namaCtrl.dispose();
+    _hargaCtrl.dispose();
+    _deskripsiCtrl.dispose();
+    _gambarCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _save() async {
     final product = Product(
       id: widget.product?.id,
@@ -144,8 +181,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   Widget build(BuildContext context) {
     final isEdit = widget.product != null;
     return Scaffold(
-      appBar: AppBar(
-          title: Text(isEdit ? 'Ubah Produk' : 'Tambah Produk')),
+      appBar: AppBar(title: Text(isEdit ? 'Ubah Produk' : 'Tambah Produk')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
