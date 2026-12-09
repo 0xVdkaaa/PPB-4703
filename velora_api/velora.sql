@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS user (
 );
 
 -- Seed user DIHAPUS 9 Des 2026: file ini sebelumnya berisi INSERT user
--- dengan password literal MD5('REMOVED') yang bocor di repo publik.
+-- dengan password literal yang bocor di repo publik.
 -- Buat akun admin sendiri setelah import, mis. dengan hash yang kuat:
 --   INSERT INTO user (nama, email, password)
 --   VALUES ('Admin', 'admin@velora.id', MD5('ganti-dengan-password-kuat'));
