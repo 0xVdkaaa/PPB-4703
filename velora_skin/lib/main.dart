@@ -1,16 +1,16 @@
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'screens/splash_screen.dart';
+import 'sqlite_init_stub.dart' if (dart.library.io) 'sqlite_init_io.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // SQLite di desktop (Windows/Linux/macOS) memakai sqflite_common_ffi
-  if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  // SQLite di desktop (Windows/Linux/macOS) memakai sqflite_common_ffi.
+  // Conditional import di atas membuat dart:io tidak ikut dalam build web
+  // (sebelumnya `import 'dart:io'` langsung di file ini menggagalkan build web).
+  if (!kIsWeb) {
+    initDesktopSqlite();
   }
 
   runApp(const VeloraSkinApp());
