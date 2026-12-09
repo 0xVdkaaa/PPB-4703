@@ -10,9 +10,12 @@ CREATE TABLE IF NOT EXISTS user (
   password VARCHAR(32) NOT NULL
 );
 
-INSERT INTO user (nama, email, password) VALUES
-('Rizqy Akbar', 'rizqy@mail.com', MD5('REMOVED')),
-('Admin Velora', 'admin@velora.id', MD5('REMOVED'));
+-- Seed user DIHAPUS 9 Des 2026: file ini sebelumnya berisi INSERT user
+-- dengan password literal MD5('REMOVED') yang bocor di repo publik.
+-- Buat akun admin sendiri setelah import, mis. dengan hash yang kuat:
+--   INSERT INTO user (nama, email, password)
+--   VALUES ('Admin', 'admin@velora.id', MD5('ganti-dengan-password-kuat'));
+-- (MD5 hanya untuk praktikum; untuk produksi pakai bcrypt/password_hash.)
 
 -- Tabel barang
 CREATE TABLE IF NOT EXISTS barang (
