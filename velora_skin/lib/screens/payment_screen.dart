@@ -14,6 +14,7 @@ import '../services/auth_service.dart';
 import '../services/midtrans_service.dart';
 import '../services/order_history_service.dart';
 import '../services/rajaongkir_service.dart';
+import '../services/stock_api_service.dart';
 import '../utils/format.dart';
 import 'receipt_screen.dart';
 
@@ -42,6 +43,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
   final MidtransService _midtrans = MidtransService();
   final ProductRepository _repository = createProductRepository();
   final OrderHistoryService _history = OrderHistoryService();
+  final StockApiService _stockApi = StockApiService();
+
+  /// Order yang stok servernya sudah disinkronkan. Set statis (hidup
+  /// selama sesi aplikasi) supaya _selesai() yang terpanggil dua kali
+  /// untuk order yang sama — mis. tap ganda sebelum navigasi — tidak
+  /// mengurangi stok server dua kali.
+  static final Set<String> _syncedStockOrderIds = <String>{};
   String _metode = 'Transfer Bank';
   bool _processing = false;
   Uint8List? _buktiBayar;
@@ -136,10 +144,15 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Future<void> _selesai() async {
     final items = List.of(_cart.items);
     final subtotal = _cart.totalHarga;
+    // Satu order hanya disinkronkan sekali ke server (Set.add bernilai
+    // true bila orderId ini baru pertama kali diproses). Tanpa orderId
+    // yang valid, lewati sinkronisasi server (stok lokal tetap jalan).
+    final orderId = _orderId ?? '-';
+    final syncStock = orderId != '-' && _syncedStockOrderIds.add(orderId);
     // Simpan pesanan ke riwayat (agar struk tidak hilang) dan kurangi stok
-    // produk yang dibeli. Catatan: stok yang dikurangi adalah stok lokal
-    // (SQLite/memory). Bila produk berasal dari REST API MySQL, stok di
-    // server tidak ikut berkurang — perlu endpoint server, di luar tugas ini.
+    // produk yang dibeli: stok lokal (SQLite/memory) DAN stok di server
+    // MySQL (api_stok.php). Bila panggilan server gagal, struk tetap
+    // tampil — stok lokal sudah berkurang seperti sebelumnya.
     await _history.saveOrder(OrderRecord(
       orderId: _orderId ?? '-',
       tanggal: DateTime.now().toIso8601String(),
@@ -163,6 +176,17 @@ class _PaymentScreenState extends State<PaymentScreen> {
       if (id != null) {
         await _repository.decrementStock(id, item.qty);
       }
+    }
+    if (syncStock) {
+      // Sinkronkan stok ke server MySQL (paralel, masing-masing max
+      // 10 detik). Kegagalan di sini ditelan StockApiService (false)
+      // dan TIDAK memblokir struk.
+      await Future.wait(items.map((item) async {
+        final id = item.product.id;
+        if (id != null) {
+          await _stockApi.decrementStock(id, item.qty);
+        }
+      }));
     }
     _cart.clear();
     if (!mounted) return;
