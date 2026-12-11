@@ -1,6 +1,10 @@
-// Halaman Login & Register (Praktikum 7 & 9):
-// user disimpan di SharedPreferences. Jika belum punya akun,
-// pengguna membuat akun lewat mode Register.
+// Halaman Login & Register (Praktikum 7 & 9, diubah: login berbasis
+// USERNAME dengan role admin/user):
+// - Mode API (VELORA_API di-set): hanya login, dicek ke server MySQL
+//   lewat api_login.php; tidak ada register dari aplikasi.
+// - Mode lokal: akun disimpan di SharedPreferences (multi-user).
+//   Jika belum punya akun, pengguna membuat akun lewat mode Register;
+//   akun lokal pertama menjadi admin.
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import 'dashboard_screen.dart';
@@ -15,10 +19,12 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _auth = AuthService();
   final _namaCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
+  final _usernameCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _isRegister = false;
   bool _hasUser = false;
+
+  bool get _apiMode => _auth.isApiMode;
 
   @override
   void initState() {
@@ -26,21 +32,21 @@ class _AuthScreenState extends State<AuthScreen> {
     _auth.hasUser().then((v) {
       setState(() {
         _hasUser = v;
-        _isRegister = !v;
+        // Mode API: tidak ada register, selalu tampilkan form login.
+        _isRegister = !_apiMode && !v;
       });
     });
   }
 
   void _showMessage(String msg) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _submit() async {
-    final email = _emailCtrl.text.trim();
+    final username = _usernameCtrl.text.trim();
     final password = _passwordCtrl.text;
-    if (email.isEmpty || password.isEmpty) {
-      _showMessage('Email dan password wajib diisi');
+    if (username.isEmpty || password.isEmpty) {
+      _showMessage('Username dan password wajib diisi');
       return;
     }
     if (_isRegister) {
@@ -48,15 +54,23 @@ class _AuthScreenState extends State<AuthScreen> {
         _showMessage('Nama wajib diisi');
         return;
       }
-      await _auth.register(_namaCtrl.text.trim(), email, password);
+      final ok = await _auth.register(
+        _namaCtrl.text.trim(),
+        username,
+        password,
+      );
+      if (!ok) {
+        _showMessage('Username sudah dipakai, pilih username lain');
+        return;
+      }
       _showMessage('Akun berhasil dibuat, selamat datang!');
       _goDashboard();
     } else {
-      final ok = await _auth.login(email, password);
+      final ok = await _auth.login(username, password);
       if (ok) {
         _goDashboard();
       } else {
-        _showMessage('Email atau password salah');
+        _showMessage('Username atau password salah');
       }
     }
   }
@@ -92,6 +106,16 @@ class _AuthScreenState extends State<AuthScreen> {
                   style: const TextStyle(color: Colors.grey),
                 ),
               ),
+              if (_apiMode)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Center(
+                    child: Text(
+                      'Login dengan akun dari server',
+                      style: TextStyle(color: Colors.grey, fontSize: 12),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 24),
               if (_isRegister) ...[
                 TextField(
@@ -104,11 +128,10 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: 12),
               ],
               TextField(
-                controller: _emailCtrl,
-                keyboardType: TextInputType.emailAddress,
+                controller: _usernameCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Email',
-                  prefixIcon: Icon(Icons.email),
+                  labelText: 'Username',
+                  prefixIcon: Icon(Icons.account_circle),
                 ),
               ),
               const SizedBox(height: 12),
@@ -125,16 +148,18 @@ class _AuthScreenState extends State<AuthScreen> {
                 onPressed: _submit,
                 child: Text(_isRegister ? 'Daftar' : 'Login'),
               ),
-              TextButton(
-                onPressed: () {
-                  setState(() => _isRegister = !_isRegister);
-                },
-                child: Text(_isRegister
-                    ? 'Sudah punya akun? Login'
-                    : (_hasUser
-                        ? 'Belum punya akun? Daftar'
-                        : 'Buat akun baru')),
-              ),
+              // Mode API: tidak ada register dari aplikasi.
+              if (!_apiMode)
+                TextButton(
+                  onPressed: () {
+                    setState(() => _isRegister = !_isRegister);
+                  },
+                  child: Text(_isRegister
+                      ? 'Sudah punya akun? Login'
+                      : (_hasUser
+                          ? 'Belum punya akun? Daftar'
+                          : 'Buat akun baru')),
+                ),
             ],
           ),
         ),

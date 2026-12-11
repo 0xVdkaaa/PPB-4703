@@ -1,11 +1,18 @@
 // Pembayaran (Praktikum 14): Payment Gateway Midtrans (sandbox)
 // + upload bukti bayar. Setelah pembayaran berhasil, tampil struk.
+// Mode nyata (MIDTRANS_BACKEND di-set): snap token dibuat backend PHP,
+// halaman pembayaran Snap dibuka di browser; pesanan disimpan ke riwayat
+// dan stok produk dikurangi. Mode simulasi: token lokal, tanpa browser.
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../data/product_repository.dart';
 import '../models/cart.dart';
+import '../models/order.dart';
 import '../services/auth_service.dart';
 import '../services/midtrans_service.dart';
+import '../services/order_history_service.dart';
 import '../services/rajaongkir_service.dart';
 import '../utils/format.dart';
 import 'receipt_screen.dart';
@@ -33,6 +40,8 @@ class PaymentScreen extends StatefulWidget {
 class _PaymentScreenState extends State<PaymentScreen> {
   final Cart _cart = Cart.instance;
   final MidtransService _midtrans = MidtransService();
+  final ProductRepository _repository = createProductRepository();
+  final OrderHistoryService _history = OrderHistoryService();
   String _metode = 'Transfer Bank';
   bool _processing = false;
   Uint8List? _buktiBayar;
@@ -45,26 +54,74 @@ class _PaymentScreenState extends State<PaymentScreen> {
     'Kartu Kredit',
   ];
 
+  /// Item untuk Midtrans: produk di keranjang + satu baris ongkir, supaya
+  /// jumlah item_details sama dengan totalBayar (Midtrans mensyaratkannya).
+  List<Map<String, dynamic>> _itemDetailsForMidtrans() {
+    final items = _cart.items.map((item) {
+      final id = item.product.id;
+      return {
+        'id': id == null ? 'BRG' : 'BRG$id',
+        'price': item.product.harga,
+        'quantity': item.qty,
+        'name': item.product.nama,
+      };
+    }).toList();
+    if (widget.ongkir.biaya > 0) {
+      items.add({
+        'id': 'ONGKIR',
+        'price': widget.ongkir.biaya,
+        'quantity': 1,
+        'name': 'Ongkir ${widget.ongkir.kurir} ${widget.ongkir.layanan}',
+      });
+    }
+    return items;
+  }
+
   Future<void> _bayar() async {
     setState(() => _processing = true);
-    final user = await AuthService().getUser();
-    final result = await _midtrans.createTransaction(
-      grossAmount: widget.totalBayar,
-      customerName: widget.namaPenerima,
-      customerEmail: user['email'] ?? '',
-    );
-    setState(() {
-      _processing = false;
-      _orderId = result.orderId;
-    });
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(result.simulasi
-            ? 'Pembayaran sandbox Midtrans berhasil (simulasi). Order: ${result.orderId}'
-            : 'Pembayaran berhasil. Order: ${result.orderId}'),
-      ),
-    );
+    try {
+      final user = await AuthService().getUser();
+      final result = await _midtrans.createTransaction(
+        grossAmount: widget.totalBayar,
+        customerName: widget.namaPenerima,
+        customerEmail: user['email'] ?? '',
+        itemDetails: _itemDetailsForMidtrans(),
+      );
+      // Mode nyata: buka halaman pembayaran Snap di browser agar pengguna
+      // benar-benar membayar. Catatan: aplikasi belum memverifikasi status
+      // bayar lewat webhook Midtrans — layar ini menganggap pembayaran
+      // selesai saat pengguna kembali dan menekan "Selesai & Lihat Struk",
+      // sama seperti alur simulasi sebelumnya.
+      if (result.redirectUrl != null) {
+        final launched = await launchUrl(
+          Uri.parse(result.redirectUrl!),
+          mode: LaunchMode.externalApplication,
+        );
+        if (!launched && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text(
+                    'Tidak dapat membuka halaman Midtrans, lanjutkan pembayaran dari struk.')),
+          );
+        }
+      }
+      setState(() => _orderId = result.orderId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.simulasi
+              ? 'Pembayaran sandbox Midtrans berhasil (simulasi). Order: ${result.orderId}'
+              : 'Transaksi Midtrans dibuat. Order: ${result.orderId} — selesaikan pembayaran di halaman Midtrans.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Pembayaran gagal: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _processing = false);
+    }
   }
 
   Future<void> _uploadBukti() async {
@@ -76,10 +133,39 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
-  void _selesai() {
+  Future<void> _selesai() async {
     final items = List.of(_cart.items);
     final subtotal = _cart.totalHarga;
+    // Simpan pesanan ke riwayat (agar struk tidak hilang) dan kurangi stok
+    // produk yang dibeli. Catatan: stok yang dikurangi adalah stok lokal
+    // (SQLite/memory). Bila produk berasal dari REST API MySQL, stok di
+    // server tidak ikut berkurang — perlu endpoint server, di luar tugas ini.
+    await _history.saveOrder(OrderRecord(
+      orderId: _orderId ?? '-',
+      tanggal: DateTime.now().toIso8601String(),
+      namaPenerima: widget.namaPenerima,
+      alamat: widget.alamat,
+      kota: widget.kota,
+      items: items
+          .map((item) => OrderItemRecord(
+                nama: item.product.nama,
+                harga: item.product.harga,
+                qty: item.qty,
+              ))
+          .toList(),
+      subtotal: subtotal,
+      ongkir: widget.ongkir.biaya,
+      totalBayar: widget.totalBayar,
+      metode: _metode,
+    ));
+    for (final item in items) {
+      final id = item.product.id;
+      if (id != null) {
+        await _repository.decrementStock(id, item.qty);
+      }
+    }
     _cart.clear();
+    if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(

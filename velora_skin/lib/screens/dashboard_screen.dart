@@ -4,7 +4,8 @@
 // - Ketuk gambar produk -> produk masuk keranjang, Total Jual bertambah
 // - Ketuk Total Penjualan -> form pembayaran (checkout)
 // - Menu pojok kanan atas: Call Center, SMS Center, Lokasi/Maps,
-//   Update User & Password, Kelola Produk, Logout
+//   Update User & Password, Riwayat Pesanan, Logout —
+//   plus Kelola Produk yang hanya tampil untuk role admin.
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/product_repository.dart';
@@ -16,6 +17,7 @@ import '../utils/format.dart';
 import 'auth_screen.dart';
 import 'checkout_screen.dart';
 import 'manage_products_screen.dart';
+import 'order_history_screen.dart';
 import 'product_detail_screen.dart';
 import 'update_user_screen.dart';
 
@@ -34,10 +36,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _keyword = '';
   bool _loading = true;
   String _sourceLabel = 'SQLite';
+  // Hanya admin yang boleh Kelola Produk (role dari AuthService).
+  bool _isAdmin = false;
 
   @override
   void initState() {
     super.initState();
+    AuthService().isAdmin().then((v) {
+      if (mounted) setState(() => _isAdmin = v);
+    });
     _loadProducts();
   }
 
@@ -111,6 +118,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           MaterialPageRoute(builder: (_) => const ManageProductsScreen()),
         );
         _loadProducts();
+        break;
+      case 'riwayat':
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const OrderHistoryScreen()),
+        );
         break;
       case 'logout':
         await AuthService().logout();
@@ -201,14 +214,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
             onSelected: _onMenuSelected,
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'call', child: Text('Call Center')),
-              PopupMenuItem(value: 'sms', child: Text('SMS Center')),
-              PopupMenuItem(value: 'maps', child: Text('Lokasi / Maps')),
-              PopupMenuItem(
-                  value: 'update_user', child: Text('Update User & Password')),
-              PopupMenuItem(value: 'kelola', child: Text('Kelola Produk')),
-              PopupMenuItem(value: 'logout', child: Text('Logout')),
+            itemBuilder: (context) => [
+              const PopupMenuItem(value: 'call', child: Text('Call Center')),
+              const PopupMenuItem(value: 'sms', child: Text('SMS Center')),
+              const PopupMenuItem(
+                  value: 'maps', child: Text('Lokasi / Maps')),
+              const PopupMenuItem(
+                  value: 'update_user',
+                  child: Text('Update User & Password')),
+              const PopupMenuItem(
+                  value: 'riwayat', child: Text('Riwayat Pesanan')),
+              // Kelola Produk hanya untuk admin.
+              if (_isAdmin)
+                const PopupMenuItem(
+                    value: 'kelola', child: Text('Kelola Produk')),
+              const PopupMenuItem(value: 'logout', child: Text('Logout')),
             ],
           ),
         ],

@@ -19,7 +19,20 @@ class DBHelper {
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
-    return await openDatabase(path, version: 1, onCreate: _createDB);
+    return await openDatabase(
+      path,
+      version: 2,
+      onCreate: _createDB,
+      onUpgrade: _upgradeDB,
+    );
+  }
+
+  // Migrasi v1 -> v2: tambah kolom stok (default 20 untuk produk lama).
+  Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute(
+          'ALTER TABLE products ADD COLUMN stok INTEGER NOT NULL DEFAULT 20');
+    }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -29,7 +42,8 @@ class DBHelper {
         nama TEXT NOT NULL,
         harga INTEGER NOT NULL,
         deskripsi TEXT NOT NULL,
-        gambar TEXT NOT NULL
+        gambar TEXT NOT NULL,
+        stok INTEGER NOT NULL DEFAULT 20
       )
     ''');
 
@@ -65,6 +79,16 @@ class DBHelper {
     return await db.delete('products', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Kurangi stok produk sebanyak [qty] (tidak sampai di bawah 0).
+  /// Dipakai setelah pembayaran berhasil.
+  Future<void> decrementStock(int id, int qty) async {
+    final db = await database;
+    await db.rawUpdate(
+      'UPDATE products SET stok = MAX(0, stok - ?) WHERE id = ?',
+      [qty, id],
+    );
+  }
+
   static const List<Product> seedProducts = [
     Product(
       nama: 'COSRX Set',
@@ -72,6 +96,7 @@ class DBHelper {
       deskripsi:
           'Satu set perawatan wajah COSRX Low pH Good Morning untuk membersihkan kulit secara lembut.',
       gambar: 'assets/Skincare1.jpg',
+      stok: 20,
     ),
     Product(
       nama: 'Lacoco Serum',
@@ -79,6 +104,7 @@ class DBHelper {
       deskripsi:
           'Lacoco En Nature Bust Fit Concentrate Serum untuk perawatan intensif dan menjaga elastisitas kulit.',
       gambar: 'assets/Skincare2.jpg',
+      stok: 15,
     ),
     Product(
       nama: 'Tonskin Set',
@@ -86,6 +112,7 @@ class DBHelper {
       deskripsi:
           'Paket lengkap Tonskin Brightening diformulasikan untuk membantu mencerahkan warna kulit merata.',
       gambar: 'assets/Skincare3.jpg',
+      stok: 12,
     ),
     Product(
       nama: 'Y.O.U Hydra',
@@ -93,6 +120,7 @@ class DBHelper {
       deskripsi:
           'Y.O.U Hydra moisturizer untuk hidrasi maksimal kulit kering dan sensitif sepanjang hari.',
       gambar: 'assets/Skincare4.jpg',
+      stok: 18,
     ),
     Product(
       nama: 'Velora Glow Cream',
@@ -100,6 +128,7 @@ class DBHelper {
       deskripsi:
           'Krim pencerah Velora dengan niacinamide untuk kulit tampak lebih cerah dan sehat.',
       gambar: 'assets/Skincare5.jpg',
+      stok: 25,
     ),
   ];
 }

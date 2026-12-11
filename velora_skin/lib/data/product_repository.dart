@@ -10,6 +10,9 @@ abstract class ProductRepository {
   Future<void> insert(Product product);
   Future<void> update(Product product);
   Future<void> delete(int id);
+
+  /// Kurangi stok produk sebanyak [qty] setelah pembelian berhasil.
+  Future<void> decrementStock(int id, int qty);
 }
 
 class SqliteProductRepository implements ProductRepository {
@@ -28,6 +31,10 @@ class SqliteProductRepository implements ProductRepository {
 
   @override
   Future<void> delete(int id) async => _db.deleteProduct(id);
+
+  @override
+  Future<void> decrementStock(int id, int qty) async =>
+      _db.decrementStock(id, qty);
 }
 
 class MemoryProductRepository implements ProductRepository {
@@ -57,6 +64,16 @@ class MemoryProductRepository implements ProductRepository {
   @override
   Future<void> delete(int id) async {
     _items.removeWhere((e) => e.id == id);
+  }
+
+  @override
+  Future<void> decrementStock(int id, int qty) async {
+    final idx = _items.indexWhere((e) => e.id == id);
+    if (idx >= 0) {
+      final p = _items[idx];
+      final next = p.stok - qty;
+      _items[idx] = p.copyWith(stok: next < 0 ? 0 : next);
+    }
   }
 }
 

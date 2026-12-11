@@ -1,4 +1,7 @@
 // Update User & Password (menu dashboard, Praktikum 9)
+// Username tidak dapat diubah. Dalam mode API (VELORA_API di-set),
+// password tidak bisa diubah dari aplikasi — ubah langsung di database
+// MySQL; yang disimpan hanya perubahan nama tampilan.
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 
@@ -12,8 +15,10 @@ class UpdateUserScreen extends StatefulWidget {
 class _UpdateUserScreenState extends State<UpdateUserScreen> {
   final _auth = AuthService();
   final _namaCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
+  final _usernameCtrl = TextEditingController();
+  final _roleCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+  String _role = '';
 
   @override
   void initState() {
@@ -21,7 +26,9 @@ class _UpdateUserScreenState extends State<UpdateUserScreen> {
     _auth.getUser().then((user) {
       setState(() {
         _namaCtrl.text = user['nama'] ?? '';
-        _emailCtrl.text = user['email'] ?? '';
+        _usernameCtrl.text = user['username'] ?? '';
+        _role = user['role'] ?? '';
+        _roleCtrl.text = _role;
       });
     });
   }
@@ -30,7 +37,11 @@ class _UpdateUserScreenState extends State<UpdateUserScreen> {
     await _auth.updateUser(_namaCtrl.text.trim(), _passwordCtrl.text);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Data user berhasil diperbarui')),
+      SnackBar(
+        content: Text(_auth.isApiMode
+            ? 'Nama berhasil diperbarui (password server tidak dapat diubah dari aplikasi)'
+            : 'Data user berhasil diperbarui'),
+      ),
     );
     Navigator.pop(context);
   }
@@ -51,20 +62,34 @@ class _UpdateUserScreenState extends State<UpdateUserScreen> {
           ),
           const SizedBox(height: 12),
           TextField(
-            controller: _emailCtrl,
+            controller: _usernameCtrl,
             readOnly: true,
             decoration: const InputDecoration(
-              labelText: 'Email (tidak dapat diubah)',
-              prefixIcon: Icon(Icons.email),
+              labelText: 'Username (tidak dapat diubah)',
+              prefixIcon: Icon(Icons.account_circle),
             ),
           ),
+          if (_role.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _roleCtrl,
+              readOnly: true,
+              decoration: const InputDecoration(
+                labelText: 'Role',
+                prefixIcon: Icon(Icons.badge),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: _passwordCtrl,
             obscureText: true,
-            decoration: const InputDecoration(
-              labelText: 'Password Baru (kosongkan jika tidak diubah)',
-              prefixIcon: Icon(Icons.lock),
+            enabled: !_auth.isApiMode,
+            decoration: InputDecoration(
+              labelText: _auth.isApiMode
+                  ? 'Password Baru (ubah lewat database server)'
+                  : 'Password Baru (kosongkan jika tidak diubah)',
+              prefixIcon: const Icon(Icons.lock),
             ),
           ),
           const SizedBox(height: 20),

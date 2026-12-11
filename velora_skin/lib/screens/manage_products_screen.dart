@@ -100,7 +100,7 @@ class _ManageProductsScreenState extends State<ManageProductsScreen> {
           return ListTile(
             leading: _buildProductImage(p.gambar),
             title: Text(p.nama),
-            subtitle: Text(formatRupiah(p.harga)),
+            subtitle: Text('${formatRupiah(p.harga)} • Stok: ${p.stok}'),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -139,6 +139,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   late final TextEditingController _hargaCtrl;
   late final TextEditingController _deskripsiCtrl;
   late final TextEditingController _gambarCtrl;
+  late final TextEditingController _stokCtrl;
 
   @override
   void initState() {
@@ -150,6 +151,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         TextEditingController(text: widget.product?.deskripsi ?? '');
     _gambarCtrl = TextEditingController(
         text: widget.product?.gambar ?? 'assets/Skincare1.jpg');
+    _stokCtrl =
+        TextEditingController(text: widget.product?.stok.toString() ?? '20');
   }
 
   @override
@@ -158,6 +161,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _hargaCtrl.dispose();
     _deskripsiCtrl.dispose();
     _gambarCtrl.dispose();
+    _stokCtrl.dispose();
     super.dispose();
   }
 
@@ -168,6 +172,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       harga: int.tryParse(_hargaCtrl.text) ?? 0,
       deskripsi: _deskripsiCtrl.text.trim(),
       gambar: _gambarCtrl.text.trim(),
+      stok: int.tryParse(_stokCtrl.text) ?? 0,
     );
     if (widget.product == null) {
       await _repository.insert(product);
@@ -194,6 +199,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             controller: _hargaCtrl,
             keyboardType: TextInputType.number,
             decoration: const InputDecoration(labelText: 'Harga (Rp)'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _stokCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Stok'),
           ),
           const SizedBox(height: 12),
           TextField(

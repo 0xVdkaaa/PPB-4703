@@ -36,6 +36,7 @@ class ProductApiService {
               harga: int.tryParse(e['hrgjual'].toString()) ?? 0,
               deskripsi: (e['deskripsi'] ?? '').toString(),
               gambar: (e['gambar'] ?? 'assets/Skincare1.jpg').toString(),
+              stok: int.tryParse((e['stok'] ?? '0').toString()) ?? 0,
             ))
         .toList();
   }
