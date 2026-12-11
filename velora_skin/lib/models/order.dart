@@ -40,6 +40,11 @@ class OrderRecord {
   final int ongkir;
   final int totalBayar;
   final String metode;
+  /// Status pembayaran terverifikasi saat pesanan disimpan (mis.
+  /// "LUNAS", "Menunggu Pembayaran", "Belum terverifikasi — cek di
+  /// halaman Midtrans"). Riwayat lama tanpa field ini dianggap "LUNAS"
+  /// (perilaku lama sebelum status dicek ke Midtrans).
+  final String statusPembayaran;
 
   const OrderRecord({
     required this.orderId,
@@ -52,6 +57,7 @@ class OrderRecord {
     required this.ongkir,
     required this.totalBayar,
     required this.metode,
+    this.statusPembayaran = 'LUNAS',
   });
 
   Map<String, dynamic> toJson() => {
@@ -65,6 +71,7 @@ class OrderRecord {
         'ongkir': ongkir,
         'totalBayar': totalBayar,
         'metode': metode,
+        'statusPembayaran': statusPembayaran,
       };
 
   factory OrderRecord.fromJson(Map<String, dynamic> json) {
@@ -83,6 +90,7 @@ class OrderRecord {
       ongkir: (json['ongkir'] as num?)?.toInt() ?? 0,
       totalBayar: (json['totalBayar'] as num?)?.toInt() ?? 0,
       metode: (json['metode'] ?? '').toString(),
+      statusPembayaran: (json['statusPembayaran'] ?? 'LUNAS').toString(),
     );
   }
 }

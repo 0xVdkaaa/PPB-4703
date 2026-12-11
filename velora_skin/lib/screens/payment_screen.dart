@@ -240,6 +240,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
         ongkir: widget.ongkir.biaya,
         totalBayar: widget.totalBayar,
         metode: _metode,
+        statusPembayaran: statusPembayaran,
       ));
 
       // 3. Kurangi stok HANYA bila pembayaran terverifikasi lunas

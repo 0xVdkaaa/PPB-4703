@@ -174,9 +174,14 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                                   ],
                                 ),
                                 const SizedBox(height: 4),
-                                const Text('Status: LUNAS',
+                                Text('Status: ${order.statusPembayaran}',
                                     style: TextStyle(
-                                        color: Colors.green,
+                                        color: order.statusPembayaran ==
+                                                    'LUNAS' ||
+                                                order.statusPembayaran
+                                                    .startsWith('LUNAS (')
+                                            ? Colors.green
+                                            : Colors.orange,
                                         fontWeight: FontWeight.bold)),
                               ],
                             ),
