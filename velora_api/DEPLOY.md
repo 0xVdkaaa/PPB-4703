@@ -10,6 +10,8 @@ REST API PHP untuk aplikasi Velora Skin (Praktikum 11–14).
 | `api_produk.php` | GET daftar produk (JSON) |
 | `api_login.php` | POST login username + password → username + role (JSON) |
 | `midtrans_charge.php` | POST buat Snap token Midtrans (P14) |
+| `midtrans_notify.php` | POST webhook notifikasi Midtrans (verifikasi signature, simpan status ke tabel `midtrans_orders`) |
+| `midtrans_status.php` | GET `?order_id=...` cek status transaksi langsung ke Midtrans Status API |
 | `index.php` | Halaman admin web sederhana |
 
 ## Midtrans (Praktikum 14)
@@ -51,6 +53,34 @@ curl -X POST https://DOMAIN/velora_api/midtrans_charge.php \
 
 Dengan key Sandbox yang valid, response sukses berisi `snap_token` dan
 `redirect_url` yang dipakai aplikasi untuk membuka halaman pembayaran Snap.
+
+### Webhook + cek status (perbaikan klaim LUNAS trust-based)
+
+Sebelumnya aplikasi menandai pesanan LUNAS begitu Snap token dibuat, tanpa
+memverifikasi hasil bayar. Sekarang ada dua endpoint baru (keduanya memakai
+Server Key yang sama, pola baca key sama seperti `midtrans_charge.php`):
+
+- **`midtrans_notify.php`** — webhook notifikasi Midtrans. Daftarkan
+  sebagai Notification URL di dashboard Midtrans Sandbox
+  (Settings → Notification URL):
+  `https://api.0xvdkaaa.com/midtrans_notify.php`
+  Endpoint ini memverifikasi `signature_key` = SHA512(order_id +
+  status_code + gross_amount + ServerKey) SEBELUM mempercayai status;
+  signature tidak cocok → 403 tanpa menyimpan apa pun. Status yang valid
+  disimpan ke tabel MySQL `midtrans_orders` (dibuat otomatis bila belum
+  ada); bila database tidak bisa dijangkau, status ditulis ke file
+  `midtrans_notify.log` di folder yang sama (file log di-ignore git).
+  Notifikasi valid selalu dibalas 200 OK.
+- **`midtrans_status.php`** — `GET ?order_id=VELORA-...` memanggil
+  Midtrans Status API server-side (Basic Auth Server Key, timeout 10 detik)
+  dan mengembalikan `{success, transaction_status, payment_type,
+  gross_amount, order_id}`. Aplikasi Flutter memanggil endpoint ini dari
+  `PaymentScreen._selesai()` (via `MidtransStatusService`): hanya
+  `settlement`/`capture` yang ditandai LUNAS + mengurangi stok;
+  `pending` → "Menunggu Pembayaran" (struk tetap tampil, stok tidak
+  berkurang); cek gagal → "Belum terverifikasi" (struk tetap tampil,
+  stok tidak berkurang); endpoint belum di-upload (404) → fallback
+  perilaku lama dengan catatan "LUNAS (belum terverifikasi)" di struk.
 
 ## Database MySQL (koneksi.php)
 

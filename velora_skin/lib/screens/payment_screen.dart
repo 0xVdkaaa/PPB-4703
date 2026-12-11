@@ -12,6 +12,7 @@ import '../models/cart.dart';
 import '../models/order.dart';
 import '../services/auth_service.dart';
 import '../services/midtrans_service.dart';
+import '../services/midtrans_status_service.dart';
 import '../services/order_history_service.dart';
 import '../services/rajaongkir_service.dart';
 import '../services/stock_api_service.dart';
@@ -41,6 +42,7 @@ class PaymentScreen extends StatefulWidget {
 class _PaymentScreenState extends State<PaymentScreen> {
   final Cart _cart = Cart.instance;
   final MidtransService _midtrans = MidtransService();
+  final MidtransStatusService _statusService = MidtransStatusService();
   final ProductRepository _repository = createProductRepository();
   final OrderHistoryService _history = OrderHistoryService();
   final StockApiService _stockApi = StockApiService();
@@ -54,6 +56,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
   bool _processing = false;
   Uint8List? _buktiBayar;
   String? _orderId;
+
+  /// True bila transaksi dibuat dalam mode simulasi (tanpa backend
+  /// Midtrans): tidak ada status yang bisa dicek ke Midtrans, jadi
+  /// _selesai() memakai perilaku lama untuk mode ini saja.
+  bool _simulasi = false;
 
   static const List<String> _metodeList = [
     'Transfer Bank',
@@ -96,10 +103,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
         itemDetails: _itemDetailsForMidtrans(),
       );
       // Mode nyata: buka halaman pembayaran Snap di browser agar pengguna
-      // benar-benar membayar. Catatan: aplikasi belum memverifikasi status
-      // bayar lewat webhook Midtrans — layar ini menganggap pembayaran
-      // selesai saat pengguna kembali dan menekan "Selesai & Lihat Struk",
-      // sama seperti alur simulasi sebelumnya.
+      // benar-benar membayar. Perhatian: transaksi BARU DIBUAT di titik
+      // ini, belum tentu dibayar — status yang sebenarnya baru dicek di
+      // _selesai() lewat MidtransStatusService (server-side) sebelum
+      // pesanan ditandai LUNAS dan stok dikurangi.
       if (result.redirectUrl != null) {
         final launched = await launchUrl(
           Uri.parse(result.redirectUrl!),
@@ -113,7 +120,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
           );
         }
       }
-      setState(() => _orderId = result.orderId);
+      setState(() {
+        _orderId = result.orderId;
+        _simulasi = result.simulasi;
+      });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -141,72 +151,152 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
+  /// Label struk untuk status Midtrans yang bukan settlement/capture.
+  String _labelUntukStatus(String status) {
+    switch (status) {
+      case 'deny':
+        return 'Pembayaran Ditolak';
+      case 'expire':
+        return 'Pembayaran Kedaluwarsa';
+      case 'cancel':
+        return 'Pembayaran Dibatalkan';
+      default:
+        return 'Status: $status';
+    }
+  }
+
   Future<void> _selesai() async {
-    final items = List.of(_cart.items);
-    final subtotal = _cart.totalHarga;
-    // Satu order hanya disinkronkan sekali ke server (Set.add bernilai
-    // true bila orderId ini baru pertama kali diproses). Tanpa orderId
-    // yang valid, lewati sinkronisasi server (stok lokal tetap jalan).
-    final orderId = _orderId ?? '-';
-    final syncStock = orderId != '-' && _syncedStockOrderIds.add(orderId);
-    // Simpan pesanan ke riwayat (agar struk tidak hilang) dan kurangi stok
-    // produk yang dibeli: stok lokal (SQLite/memory) DAN stok di server
-    // MySQL (api_stok.php). Bila panggilan server gagal, struk tetap
-    // tampil — stok lokal sudah berkurang seperti sebelumnya.
-    await _history.saveOrder(OrderRecord(
-      orderId: _orderId ?? '-',
-      tanggal: DateTime.now().toIso8601String(),
-      namaPenerima: widget.namaPenerima,
-      alamat: widget.alamat,
-      kota: widget.kota,
-      items: items
-          .map((item) => OrderItemRecord(
-                nama: item.product.nama,
-                harga: item.product.harga,
-                qty: item.qty,
-              ))
-          .toList(),
-      subtotal: subtotal,
-      ongkir: widget.ongkir.biaya,
-      totalBayar: widget.totalBayar,
-      metode: _metode,
-    ));
-    for (final item in items) {
-      final id = item.product.id;
-      if (id != null) {
-        await _repository.decrementStock(id, item.qty);
-      }
-    }
-    if (syncStock) {
-      // Sinkronkan stok ke server MySQL (paralel, masing-masing max
-      // 10 detik). Kegagalan di sini ditelan StockApiService (false)
-      // dan TIDAK memblokir struk.
-      await Future.wait(items.map((item) async {
-        final id = item.product.id;
-        if (id != null) {
-          await _stockApi.decrementStock(id, item.qty);
+    if (_processing) return;
+    setState(() => _processing = true);
+    bool navigated = false;
+    try {
+      final items = List.of(_cart.items);
+      final subtotal = _cart.totalHarga;
+      final orderId = _orderId ?? '-';
+
+      // 1. CEK STATUS dulu ke Midtrans (server-side, lewat
+      //    midtrans_status.php) SEBELUM menandai LUNAS / mengurangi stok.
+      //    Hanya "settlement" / "capture" yang berarti benar-benar dibayar.
+      String statusPembayaran;
+      bool lunas;
+      if (_simulasi) {
+        // Mode simulasi (tanpa backend): tidak ada status yang bisa dicek.
+        lunas = true;
+        statusPembayaran = 'LUNAS (simulasi)';
+      } else if (orderId == '-') {
+        lunas = false;
+        statusPembayaran = 'Belum terverifikasi';
+      } else {
+        final hasil = await _statusService.checkStatus(orderId);
+        if (hasil == null) {
+          // Cek status GAGAL (timeout / jaringan / server error): struk
+          // tetap tampil, tapi stok TIDAK dikurangi karena pembayaran
+          // belum bisa dipastikan.
+          lunas = false;
+          statusPembayaran = 'Belum terverifikasi — cek di halaman Midtrans';
+        } else if (hasil.isPaid) {
+          lunas = true;
+          statusPembayaran = 'LUNAS';
+        } else if (hasil.isPending) {
+          // Masih pending: struk tetap bisa dilihat dengan status ini.
+          lunas = false;
+          statusPembayaran = 'Menunggu Pembayaran';
+        } else if (hasil.transactionStatus != null) {
+          lunas = false;
+          statusPembayaran = _labelUntukStatus(hasil.transactionStatus!);
+        } else if (hasil.endpointMissing) {
+          // Endpoint status belum di-upload ke server: jatuh ke perilaku
+          // lama (LUNAS + kurangi stok) dengan catatan jujur di struk.
+          lunas = true;
+          statusPembayaran = 'LUNAS (belum terverifikasi)';
+        } else {
+          lunas = false;
+          statusPembayaran = 'Belum terverifikasi — cek di halaman Midtrans';
         }
-      }));
-    }
-    _cart.clear();
-    if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ReceiptScreen(
-          orderId: _orderId ?? '-',
-          namaPenerima: widget.namaPenerima,
-          alamat: widget.alamat,
-          kota: widget.kota,
-          items: items,
-          subtotal: subtotal,
-          ongkir: widget.ongkir,
-          totalBayar: widget.totalBayar,
-          metode: _metode,
+      }
+
+      // Satu order hanya disinkronkan sekali ke server (Set.add bernilai
+      // true bila orderId ini baru pertama kali diproses). Tanpa orderId
+      // yang valid, lewati sinkronisasi server (stok lokal tetap jalan).
+      // Dipakai hanya bila lunas (lihat langkah 3).
+      final syncStock = orderId != '-' && _syncedStockOrderIds.add(orderId);
+
+      // 2. Simpan pesanan ke riwayat (agar struk tidak hilang) — selalu,
+      //    apa pun hasil cek statusnya.
+      await _history.saveOrder(OrderRecord(
+        orderId: _orderId ?? '-',
+        tanggal: DateTime.now().toIso8601String(),
+        namaPenerima: widget.namaPenerima,
+        alamat: widget.alamat,
+        kota: widget.kota,
+        items: items
+            .map((item) => OrderItemRecord(
+                  nama: item.product.nama,
+                  harga: item.product.harga,
+                  qty: item.qty,
+                ))
+            .toList(),
+        subtotal: subtotal,
+        ongkir: widget.ongkir.biaya,
+        totalBayar: widget.totalBayar,
+        metode: _metode,
+      ));
+
+      // 3. Kurangi stok HANYA bila pembayaran terverifikasi lunas
+      //    (settlement/capture — atau fallback perilaku lama di atas):
+      //    stok lokal (SQLite/memory) DAN stok di server MySQL
+      //    (api_stok.php). Bila panggilan server gagal, struk tetap
+      //    tampil — stok lokal sudah berkurang seperti sebelumnya.
+      //    Bila masih pending / belum terverifikasi, stok TIDAK dikurangi.
+      if (lunas) {
+        for (final item in items) {
+          final id = item.product.id;
+          if (id != null) {
+            await _repository.decrementStock(id, item.qty);
+          }
+        }
+        if (syncStock) {
+          // Sinkronkan stok ke server MySQL (paralel, masing-masing max
+          // 10 detik). Kegagalan di sini ditelan StockApiService (false)
+          // dan TIDAK memblokir struk.
+          await Future.wait(items.map((item) async {
+            final id = item.product.id;
+            if (id != null) {
+              await _stockApi.decrementStock(id, item.qty);
+            }
+          }));
+        }
+      }
+      _cart.clear();
+      if (!mounted) return;
+      navigated = true;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReceiptScreen(
+            orderId: _orderId ?? '-',
+            namaPenerima: widget.namaPenerima,
+            alamat: widget.alamat,
+            kota: widget.kota,
+            items: items,
+            subtotal: subtotal,
+            ongkir: widget.ongkir,
+            totalBayar: widget.totalBayar,
+            metode: _metode,
+            statusPembayaran: statusPembayaran,
+          ),
         ),
-      ),
-      (route) => route.isFirst,
-    );
+        (route) => route.isFirst,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menyelesaikan pesanan: $e')),
+        );
+      }
+    } finally {
+      if (mounted && !navigated) setState(() => _processing = false);
+    }
   }
 
   @override
@@ -266,10 +356,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
               label: const Text('Bayar Sekarang'),
             ),
           if (paid) ...[
+            // Transaksi BARU DIBUAT — belum tentu dibayar. Jangan tampilkan
+            // LUNAS di sini: status yang sebenarnya baru dicek saat pengguna
+            // menekan "Selesai & Lihat Struk" (lihat _selesai()).
             const ListTile(
-              leading: Icon(Icons.check_circle, color: Colors.green),
-              title: Text('Pembayaran Berhasil'),
-              subtitle: Text('Status: LUNAS'),
+              leading: Icon(Icons.receipt_long, color: Colors.teal),
+              title: Text('Transaksi Dibuat'),
+              subtitle: Text(
+                  'Status: Belum diverifikasi — selesaikan pembayaran di halaman Midtrans, lalu tekan "Selesai & Lihat Struk" untuk memeriksa status.'),
             ),
             const SizedBox(height: 8),
             const Text('Upload Bukti Bayar',
@@ -289,8 +383,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: _selesai,
-              child: const Text('Selesai & Lihat Struk'),
+              onPressed: _processing ? null : _selesai,
+              child: _processing
+                  ? const Text('Memeriksa status pembayaran...')
+                  : const Text('Selesai & Lihat Struk'),
             ),
           ],
         ],

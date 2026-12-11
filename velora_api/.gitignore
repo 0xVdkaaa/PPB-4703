@@ -3,3 +3,5 @@ midtrans_config.php
 ongkir_config.php
 db_config.php
 .env
+# Log fallback notifikasi Midtrans (midtrans_notify.php) — jangan di-commit.
+midtrans_notify.log

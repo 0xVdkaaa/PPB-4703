@@ -16,6 +16,15 @@ class ReceiptScreen extends StatelessWidget {
   final int totalBayar;
   final String metode;
 
+  /// Status pembayaran hasil verifikasi ke Midtrans (lihat
+  /// PaymentScreen._selesai): "LUNAS" hanya bila transaction_status
+  /// "settlement"/"capture"; "Menunggu Pembayaran" bila "pending";
+  /// "Belum terverifikasi ..." bila cek status gagal; "LUNAS (belum
+  /// terverifikasi)" bila endpoint status belum ada di server (fallback
+  /// perilaku lama); "LUNAS (simulasi)" untuk mode simulasi.
+  /// Default "LUNAS" menjaga pemanggil lama tetap jalan.
+  final String statusPembayaran;
+
   const ReceiptScreen({
     super.key,
     required this.orderId,
@@ -27,7 +36,24 @@ class ReceiptScreen extends StatelessWidget {
     required this.ongkir,
     required this.totalBayar,
     required this.metode,
+    this.statusPembayaran = 'LUNAS',
   });
+
+  /// Warna status di struk: hijau bila lunas (termasuk "LUNAS (...)"
+  /// untuk simulasi / fallback belum terverifikasi), oranye bila masih
+  /// menunggu atau belum terverifikasi, merah bila ditolak/kedaluwarsa/
+  /// dibatalkan.
+  Color get _statusColor {
+    if (statusPembayaran == 'LUNAS' ||
+        statusPembayaran.startsWith('LUNAS (')) {
+      return Colors.green;
+    }
+    if (statusPembayaran.startsWith('Menunggu') ||
+        statusPembayaran.startsWith('Belum terverifikasi')) {
+      return Colors.orange;
+    }
+    return Colors.red;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -102,10 +128,11 @@ class ReceiptScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Center(
-                    child: Text('Status: LUNAS',
+                  Center(
+                    child: Text('Status: $statusPembayaran',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
-                            color: Colors.green,
+                            color: _statusColor,
                             fontWeight: FontWeight.bold,
                             fontSize: 16)),
                   ),
