@@ -9,6 +9,9 @@ import 'payment_screen.dart';
 
 class KotaTujuan {
   final String nama;
+  // ID kota legacy RajaOngkir (starter) — tidak lagi dipakai; proxy
+  // ongkir.php menerjemahkan nama kota ke ID sub-district Komerce.
+  // Disimpan agar daftar 6 kota tetap utuh seperti sebelumnya.
   final String rajaOngkirId;
   const KotaTujuan(this.nama, this.rajaOngkirId);
 }
@@ -49,14 +52,32 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _loadingOngkir = true;
       _selectedOngkir = null;
     });
-    final options = await _ongkir.getCost(
-      destinationCityId: _selectedKota.rajaOngkirId,
-      weightGram: _beratGram,
-    );
-    setState(() {
-      _options = options;
-      _loadingOngkir = false;
-    });
+    try {
+      final options = await _ongkir.getCost(
+        destinationName: _selectedKota.nama,
+        weightGram: _beratGram,
+      );
+      if (!mounted) return;
+      setState(() {
+        _options = options;
+      });
+    } catch (_) {
+      // getCost() sendiri sudah mengembalikan tarif simulasi di semua
+      // jalur gagal, jadi blok ini hanya pengaman terakhir: spinner
+      // tetap harus berhenti dan pengguna diberi tahu.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal cek ongkir, coba lagi.')),
+        );
+      }
+    } finally {
+      // Spinner SELALU dimatikan — checkout tidak boleh menggantung.
+      if (mounted) {
+        setState(() {
+          _loadingOngkir = false;
+        });
+      }
+    }
   }
 
   @override
@@ -123,7 +144,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ElevatedButton.icon(
             onPressed: _loadingOngkir ? null : _cekOngkir,
             icon: const Icon(Icons.local_shipping),
-            label: Text(_ongkir.hasApiKey
+            label: Text(_ongkir.hasProxy
                 ? 'Cek Ongkir (RajaOngkir)'
                 : 'Cek Ongkir'),
           ),

@@ -1,0 +1,16 @@
+<?php
+// File ini TIDAK BOLEH di-commit ke git (sudah di-ignore di velora_api/.gitignore).
+// Isi dengan API key RajaOngkir (Komerce) ASLI dari dashboard Komerce Anda,
+// lalu simpan sebagai ongkir_config.php di folder yang sama.
+// (Semua baris di file ini berada di dalam tag <?php supaya file ini tidak
+//  menghasilkan output apa pun saat di-include oleh ongkir.php — teks apa
+//  pun sebelum JSON akan merusak respons API.)
+// Alternatif yang lebih disarankan bila tersedia: set env var RAJAONGKIR_KEY
+// di hosting (cPanel -> "Set Environment Variable").
+// CATATAN: di hosting ini .htaccess SetEnv TIDAK sampai ke PHP (kemungkinan
+// PHP-FPM), jadi file ongkir_config.php ini adalah cara yang paling dapat
+// diandalkan di server ini (sama seperti midtrans_config.php).
+
+// API key RajaOngkir (Komerce) — Shipping Cost.
+// JANGAN commit file ini. JANGAN taruh key ini di aplikasi Flutter.
+define('RAJAONGKIR_KEY', 'ISI_API_KEY_ANDA_DI_SINI');
