@@ -154,7 +154,7 @@ if ($apiKey === '') {
 // 4. Helper panggilan Komerce API v1 (server-side, timeout 10 detik).
 //    Key TIDAK PERNAH ditulis ke log / response.
 // ---------------------------------------------------------------------------
-function komerce_request(string $method, string $url, string $apiKey, ?array $body = null): ?array
+function komerce_request(string $method, string $url, string $apiKey, ?array $body = null, bool $formEncoded = false): ?array
 {
     $headers = [
         'key: ' . $apiKey,
@@ -162,8 +162,16 @@ function komerce_request(string $method, string $url, string $apiKey, ?array $bo
     ];
     $payload = null;
     if ($body !== null) {
-        $payload = json_encode($body, JSON_UNESCAPED_SLASHES);
-        $headers[] = 'Content-Type: application/json';
+        if ($formEncoded) {
+            // domestic-cost MENOLAK body JSON (400: Origin/Destination
+            // "required") dan hanya menerima form-encoded — terdiagnosis
+            // langsung 11 Des 2026 via Hoppscotch.
+            $payload = http_build_query($body);
+            $headers[] = 'Content-Type: application/x-www-form-urlencoded';
+        } else {
+            $payload = json_encode($body, JSON_UNESCAPED_SLASHES);
+            $headers[] = 'Content-Type: application/json';
+        }
     }
     // Hapus key dari memori sesegera mungkin setelah header dibuat.
     $apiKey = null;
@@ -270,7 +278,8 @@ $costResult = komerce_request(
         'destination' => $destinationId,
         'weight' => $weight,
         'courier' => $courier,
-    ]
+    ],
+    true // form-encoded: endpoint ini menolak body JSON (400)
 );
 // Key tidak lagi dipakai setelah ini.
 $apiKey = null;
