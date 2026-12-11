@@ -37,8 +37,8 @@ class _FirebaseKuAppState extends State<FirebaseKuApp> {
       appBar: AppBar(
         title: const Center(child: Text('FIREBASEKU - DATA BARANG')),
       ),
-      body: FutureBuilder<QuerySnapshot>(
-        future: barang.get(),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: barang.snapshots(),
         builder: (_, snapshot) {
           if (snapshot.hasData) {
             var alldata = snapshot.data!.docs;
