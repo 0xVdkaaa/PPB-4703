@@ -1,0 +1,8 @@
+# File ini TIDAK BOLEH di-commit ke git (sudah di-ignore di velora_api/.gitignore).
+# Isi dengan Server Key Midtrans ASLI dari dashboard Midtrans Anda, lalu simpan.
+# Alternatif yang lebih disarankan: set env var MIDTRANS_SERVER_KEY di hosting
+# (cPanel -> "Set Environment Variable") dan HAPUS file ini.
+<?php
+// Server Key Midtrans (Sandbox atau Production, sesuai kebutuhan).
+// JANGAN commit file ini. JANGAN taruh key ini di aplikasi Flutter.
+define('MIDTRANS_SERVER_KEY', 'ISI_SERVER_KEY_ANDA_DI_SINI');
