@@ -80,6 +80,13 @@ SetEnv DB_PASS <password-mysql>
 SetEnv DB_NAME velora
 ```
 
+Fallback (bila dua cara di atas tidak tersedia / tidak sampai ke PHP,
+mis. server memakai PHP-FPM yang mengabaikan `.htaccess` SetEnv): salin
+`db_config.php.example` menjadi `db_config.php` di folder yang sama dan isi
+nilai aslinya. File `db_config.php` sudah di-ignore git — jangan pernah
+commit file itu. Prioritas: env var server lebih dulu, file ini hanya
+mengisi var yang kosong.
+
 Untuk lokal (XAMPP): buat user MySQL khusus untuk database `velora`
 (jangan pakai `root` tanpa password), lalu set keempat var di atas dengan
 cara yang sama.

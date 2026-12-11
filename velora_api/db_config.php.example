@@ -1,0 +1,11 @@
+<?php
+// Konfigurasi database Velora (hosting) — file ini HANYA contoh.
+// Salin menjadi db_config.php di folder yang sama dan isi nilai aslinya.
+// JANGAN commit db_config.php (sudah di-ignore di velora_api/.gitignore).
+// Dipakai bila hosting tidak menyediakan "Set Environment Variable" dan
+// .htaccess SetEnv tidak sampai ke PHP (mis. PHP-FPM).
+// Prioritas: env var server yang sudah ter-set TIDAK ditimpa oleh file ini.
+if (getenv('DB_HOST') === false) { putenv('DB_HOST=localhost'); }
+if (getenv('DB_USER') === false) { putenv('DB_USER=jayd6778_velora'); }
+if (getenv('DB_PASS') === false) { putenv('DB_PASS=ISI_PASSWORD_MYSQL_DI_SINI'); }
+if (getenv('DB_NAME') === false) { putenv('DB_NAME=jayd6778_velora'); }

@@ -23,7 +23,17 @@
 //       SetEnv DB_USER velora_user
 //       SetEnv DB_PASS <password>
 //       SetEnv DB_NAME velora
+//   - Fallback hosting (bila dua cara di atas tidak tersedia / tidak sampai
+//     ke PHP, mis. PHP-FPM mengabaikan .htaccess SetEnv): salin
+//     db_config.php.example menjadi db_config.php dan isi nilai aslinya.
+//     File db_config.php di-ignore git — JANGAN commit.
 // ============================================================================
+
+// Fallback hosting: bila file db_config.php ada di folder yang sama, muat
+// env var dari sana. Env var yang sudah ter-set TIDAK ditimpa oleh file ini.
+if (file_exists(__DIR__ . '/db_config.php')) {
+    require __DIR__ . '/db_config.php';
+}
 
 $dbHost = getenv('DB_HOST');
 $dbUser = getenv('DB_USER');

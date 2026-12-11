@@ -1,3 +1,4 @@
 # File konfigurasi lokal yang berisi secret — jangan di-commit.
 midtrans_config.php
+db_config.php
 .env
