@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import '../data/product_repository.dart';
 import '../models/product.dart';
+import '../services/product_api_service.dart';
 import '../utils/format.dart';
 
 class ManageProductsScreen extends StatefulWidget {
@@ -14,6 +15,7 @@ class ManageProductsScreen extends StatefulWidget {
 
 class _ManageProductsScreenState extends State<ManageProductsScreen> {
   final ProductRepository _repository = createProductRepository();
+  final ProductApiService _api = ProductApiService();
   List<Product> _products = [];
 
   @override
@@ -24,6 +26,30 @@ class _ManageProductsScreenState extends State<ManageProductsScreen> {
 
   Future<void> _load() async {
     final data = await _repository.getAll();
+    // Stok yang ditampilkan harus stok server MySQL (bukan stok lokal):
+    // pembelian mengurangi stok di server via api_stok.php, jadi tempel
+    // stok dari API ke produk yang id-nya cocok. CRUD (tambah/ubah/hapus)
+    // tetap lokal seperti sebelumnya; produk yang tidak ada di server
+    // memakai stok lokalnya. Bila API gagal dimuat, tampilkan data lokal
+    // apa adanya.
+    try {
+      if (_api.isConfigured) {
+        final server = await _api.fetchProducts();
+        final stokServer = <int, int>{
+          for (final p in server)
+            if (p.id != null) p.id!: p.stok,
+        };
+        final merged = data
+            .map((p) => p.id != null && stokServer.containsKey(p.id)
+                ? p.copyWith(stok: stokServer[p.id])
+                : p)
+            .toList();
+        if (mounted) setState(() => _products = merged);
+        return;
+      }
+    } catch (_) {
+      // API tidak bisa dimuat: lanjut ke data lokal di bawah.
+    }
     if (mounted) setState(() => _products = data);
   }
 
